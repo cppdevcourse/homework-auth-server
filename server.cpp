@@ -12,6 +12,8 @@
 #include "udp_session.hpp"
 #include "udp_socket.hpp"
 #include "command.hpp"
+#include "auth.hpp"
+
 
 namespace auth
 {
@@ -50,23 +52,60 @@ std::string process_command(std::string_view income)
         const auto vargs = command.GetArgs();
         if (std::holds_alternative<args::Login>(vargs))
         {
-            // TODO: обработайте команду login
-            [[maybe_unused]] const auto args = std::get<args::Login>(vargs);
+            const auto args = std::get<args::Login>(vargs);
+            auto opt_id = core::TryAddSession(args.username, args.password);
+            if (opt_id)
+            {
+                answer = opt_id.value() + "\n";
+            }
+            else
+            {
+                answer = "incorrect user\n";
+            }
         }
         else if (std::holds_alternative<args::Logout>(vargs))
         {
-            // TODO: обработайте команду logout
-            [[maybe_unused]] const auto args = std::get<args::Logout>(vargs);
+            const auto args = std::get<args::Logout>(vargs);
+            if (core::TryRemoveSession(args.sessionId))
+            {
+                answer = "successfully logout\n";
+            }
+            else
+            {
+                answer = "session not found\n";
+            }
         }
         else if (std::holds_alternative<args::Adduser>(vargs))
         {
-            // TODO: обработайте команду adduser
-            [[maybe_unused]] const auto args = std::get<args::Adduser>(vargs);
+            const auto args = std::get<args::Adduser>(vargs);
+            if (!core::IsSuperuserSession(args.sessionId))
+            {
+                answer = "no access\n";
+            }
+            else if (core::TryAddUser(args.username, args.password))
+            {
+                answer = "user successfully added\n";
+            }
+            else
+            {
+                answer = "this user can not be added\n";
+            }
         }
         else if (std::holds_alternative<args::Deluser>(vargs))
         {
-            // TODO: обработайте команду deluser
-            [[maybe_unused]] const auto args = std::get<args::Deluser>(vargs);
+            const auto args = std::get<args::Deluser>(vargs);
+            if (!core::IsSuperuserSession(args.sessionId))
+            {
+                answer = "no access\n";
+            }
+            else if (core::TryRemoveUser(args.username))
+            {
+                answer = "user successfully removed\n";
+            }
+            else
+            {
+                answer = "this user can not be removed\n";
+            }
         }
     }
     catch (const std::exception& err)
@@ -83,8 +122,7 @@ Server::Server(std::string_view adminUsername,
     const std::atomic<bool>& running)
     : running_(running), socket_(port), session_(socket_)
 {
-    // TODO: добавьте администратора с именем и паролем
-    // из параметров конструктора
+    core::SetSuperUser(adminUsername, adminPassword);
     std::cout << "Add administrator user '" << adminUsername << "/***'\n";
     std::cout << "Listening on port " << port << '\n';
 }
